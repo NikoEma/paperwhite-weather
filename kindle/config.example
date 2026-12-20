@@ -9,6 +9,21 @@ SERVER_PORT="8765"
 # Or skip discovery entirely with a full base URL (no trailing slash).
 #SERVER_URL="http://192.168.1.10:8765"
 
+# Frames published on GitHub Pages instead of a LAN server (see docs/DEPLOY.md): use the
+# Pages address. https:// URLs are fetched with the firmware's curl.
+#SERVER_URL="https://<user>.github.io/<repo>"
+
+# Skip TLS certificate checks for https:// URLs ("yes"). Only if the fetch fails because
+# the Kindle's certificate store is too old; anyone in the network path could then swap
+# the frame.
+INSECURE_TLS="no"
+
+# Frames rendered one per minute ahead of time (GitHub Pages setup in docs/DEPLOY.md):
+# fetch the frame for the current minute, so the clock is always right. Needs the Kindle's
+# own clock to be correct, and a refresh every minute, which only makes sense on USB power:
+# set REFRESH_MINUTES="1", SUSPEND="no" and FULL_REFRESH_EVERY="60" along with it.
+CLOCK_FRAMES="no"
+
 # Minutes between frames.
 REFRESH_MINUTES="15"
 

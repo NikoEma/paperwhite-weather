@@ -39,6 +39,8 @@ TOUCH_DEVICE="/dev/input/event1"
 SERVER_HOST=""
 SERVER_PORT="8765"
 SERVER_URL=""
+INSECURE_TLS="no"
+CLOCK_FRAMES="no"
 REFRESH_MINUTES="15"
 FULL_REFRESH_EVERY="4"
 TAP_WINDOW_SECONDS="60"
@@ -77,6 +79,8 @@ load_config() {
     AWAKE_SECONDS="$(positive_int_or "$AWAKE_SECONDS" 90)"
     LONG_PRESS_SECONDS="$(positive_int_or "$LONG_PRESS_SECONDS" 2)"
     case "$SUSPEND" in yes|no) ;; *) SUSPEND="yes" ;; esac
+    case "$INSECURE_TLS" in yes|no) ;; *) INSECURE_TLS="no" ;; esac
+    case "$CLOCK_FRAMES" in yes|no) ;; *) CLOCK_FRAMES="no" ;; esac
     SERVER_PORT="$(positive_int_or "$SERVER_PORT" 8765)"
     case "$FRONTLIGHT" in ''|*[!0-9]*) FRONTLIGHT="0" ;; esac
     ORIENTATION="$(cat "$STATE/orientation" 2>/dev/null)"
@@ -88,9 +92,28 @@ load_config() {
 
 # --- discovery -----------------------------------------------------------------------
 
+http_get() {
+    # $1: URL, $2: output file ("-" for stdout), $3: timeout in seconds.
+    # BusyBox wget on the Kindle speaks plain HTTP only, so an https:// URL (for example
+    # frames published on GitHub Pages) goes through the firmware's curl instead.
+    case "$1" in
+        https://*)
+            command -v curl > /dev/null 2>&1 || { log "get: curl not found; cannot fetch $1"; return 1; }
+            if [ "$INSECURE_TLS" = "yes" ]; then
+                curl -sfLk -m "$3" -o "$2" "$1" 2>/dev/null
+            else
+                curl -sfL -m "$3" -o "$2" "$1" 2>/dev/null
+            fi
+            ;;
+        *)
+            wget -q -T "$3" -O "$2" "$1" 2>/dev/null
+            ;;
+    esac
+}
+
 health_ok() {
     # $1: base URL. True if /health answers with our service identity.
-    wget -q -T 4 -O - "$1/health" 2>/dev/null | grep -q '"service": *"paperwhite-weather"'
+    http_get "$1/health" - 4 | grep -q '"service": *"paperwhite-weather"'
 }
 
 candidates() {
@@ -144,7 +167,18 @@ discover() {
 fetch_frame() {
     # Downloads the frame for the current orientation into the cache. Returns 1 on failure.
     server="$(discover)" || { log "fetch: no server found"; return 1; }
-    if wget -q -T 15 -O "$CACHE/next.png" "$server/dashboard/$ORIENTATION.png" 2>/dev/null \
+    if [ "$CLOCK_FRAMES" = "yes" ]; then
+        # Frames rendered ahead, one per minute (paperwhite frames): the file name is the
+        # Unix time in minutes, so the Kindle's time zone does not matter, only its clock.
+        minute=$(( $(date +%s) / 60 ))
+        if http_get "$server/dashboard/$ORIENTATION/$minute.png" "$CACHE/next.png" 15 \
+            && [ -s "$CACHE/next.png" ]; then
+            mv "$CACHE/next.png" "$CACHE/current.png"
+            return 0
+        fi
+        log "fetch: no frame for minute $minute; falling back to the latest frame"
+    fi
+    if http_get "$server/dashboard/$ORIENTATION.png" "$CACHE/next.png" 15 \
         && [ -s "$CACHE/next.png" ]; then
         mv "$CACHE/next.png" "$CACHE/current.png"
         return 0

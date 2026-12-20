@@ -190,3 +190,28 @@ def test_gallery_renders_every_skin_in_both_orientations(tmp_path: Path) -> None
     assert len(files) == 14 and "newspaper-landscape.png" in files
     with Image.open(tmp_path / "g" / "big-clock-portrait.png") as image:
         assert image.size == (1072, 1448)
+
+
+def test_frames_renders_one_png_per_minute_in_both_orientations(tmp_path: Path) -> None:
+    result = runner.invoke(
+        app,
+        [
+            "frames",
+            "-c",
+            str(EXAMPLE_CONFIG),
+            "-o",
+            str(tmp_path / "f"),
+            "--minutes",
+            "3",
+            "--now",
+            "2026-09-18T21:45:30+00:00",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    first = 1789767900 // 60  # 2026-09-18T21:45:00Z, seconds dropped
+    for orientation in ("landscape", "portrait"):
+        names = sorted(p.name for p in (tmp_path / "f" / orientation).glob("*.png"))
+        assert names == [f"{first + i}.png" for i in range(3)]
+        assert (tmp_path / "f" / f"{orientation}.png").is_file()
+    with Image.open(tmp_path / "f" / "portrait" / f"{first}.png") as image:
+        assert image.size == (1072, 1448)

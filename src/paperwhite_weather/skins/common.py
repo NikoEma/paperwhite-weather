@@ -191,7 +191,8 @@ class Canvas:
         clock = self.clock()
         caption_font = load_font("regular", self.px(min(max(size * 0.35, 26), 48)))
         gap = self.px(min(size * 0.12, 18))
-        caption_width = self.draw.textlength(CLOCK_CAPTION, font=caption_font) + gap
+        caption = CLOCK_CAPTION if self.settings.display.clock_caption else ""
+        caption_width = self.draw.textlength(caption, font=caption_font) + gap if caption else 0
         if max_width is None:
             font = load_font(weight, self.px(size))
         else:
@@ -205,9 +206,10 @@ class Canvas:
             baseline = y + ascent
         total = caption_width + self.draw.textlength(clock, font=font)
         left = {"left": x, "right": x - total, "center": x - total / 2}[align]
-        self.draw.text(
-            (left, baseline), CLOCK_CAPTION, font=caption_font, fill=DARK_GRAY, anchor="ls"
-        )
+        if caption:
+            self.draw.text(
+                (left, baseline), caption, font=caption_font, fill=DARK_GRAY, anchor="ls"
+            )
         self.draw.text((left + caption_width, baseline), clock, font=font, fill=fill, anchor="ls")
         return int(font.size)
 

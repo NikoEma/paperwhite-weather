@@ -88,6 +88,9 @@ class Display(BaseModel):
     height: int = Field(default=PAPERWHITE_3_HEIGHT, gt=0)
     time_format: TimeFormat = "24h"
     refresh_minutes: int = Field(default=15, ge=1)
+    #: Draw "as of" before the clock. Off for frames rendered per minute ahead of time
+    #: (``paperwhite frames``), where the clock is the time the frame is shown.
+    clock_caption: bool = True
 
     @property
     def native_size(self) -> tuple[int, int]:

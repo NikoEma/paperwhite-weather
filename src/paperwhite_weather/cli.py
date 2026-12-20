@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import typer
@@ -102,6 +102,56 @@ def gallery(
             path = output_dir / f"{skin}-{orientation}.png"
             image.save(path, format="PNG")
             typer.echo(str(path))
+
+
+@app.command()
+def frames(
+    config: Path = typer.Option(..., "--config", "-c", exists=True, dir_okay=False),
+    output_dir: Path = typer.Option(..., "--output-dir", "-o", help="Directory for the PNGs."),
+    provider: str = typer.Option("mock", "--provider", "-p", help="Weather provider name."),
+    minutes: int = typer.Option(
+        90, "--minutes", "-m", min=1, max=1440, help="How many minutes ahead to render."
+    ),
+    now: datetime | None = typer.Option(
+        None,
+        "--now",
+        help="Timezone-aware ISO 8601 start time (default: current time).",
+        formats=["%Y-%m-%dT%H:%M:%S%z", "%Y-%m-%dT%H:%M%z"],
+    ),
+) -> None:
+    """Render one frame per minute ahead of time, for hosting without a live server.
+
+    Fetches the weather once, then writes OUTPUT_DIR/<orientation>/<minute>.png for each
+    of the next MINUTES minutes in both orientations, where <minute> is the Unix time in
+    minutes (seconds // 60), so a client finds the frame with ``$(( $(date +%s) / 60 ))``
+    whatever its time zone. Also writes OUTPUT_DIR/<orientation>.png for the current
+    minute. The clock is drawn without its "as of" caption: it shows the minute the frame
+    is meant for.
+    """
+    settings = load_settings(config)
+    start = (now or datetime.now(tz=timezone.utc)).replace(second=0, microsecond=0)
+    if start.tzinfo is None:
+        raise typer.BadParameter("--now needs a time zone offset")
+    source = MockProvider(now=now) if provider == MockProvider.name else get_provider(provider)
+    weather = source.fetch(settings.location, settings.units)
+    orientations: tuple[Orientation, ...] = ("landscape", "portrait")
+    for orientation in orientations:
+        display = settings.display.model_copy(
+            update={"orientation": orientation, "clock_caption": False}
+        )
+        frame_settings = settings.model_copy(update={"display": display})
+        folder = output_dir / orientation
+        folder.mkdir(parents=True, exist_ok=True)
+        for offset in range(minutes):
+            moment = start + timedelta(minutes=offset)
+            image = render_dashboard(weather, frame_settings, now=moment)
+            image.save(folder / f"{int(moment.timestamp()) // 60}.png", format="PNG")
+            if offset == 0:
+                image.save(output_dir / f"{orientation}.png", format="PNG")
+    typer.echo(
+        f"Rendered {minutes} minutes x {len(orientations)} orientations from "
+        f"{weather.source!r} data, starting {start:%Y-%m-%d %H:%M %Z} -> {output_dir}"
+    )
 
 
 @app.command()
